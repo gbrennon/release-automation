@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  # Extract version from branch name (release/v1.2.3 → v1.2.3) before
+  # calling the shared workflow, which requires it as an explicit input.
+  prepare:
+    if: >
+      github.event.pull_request.merged == true &&
+      startsWith(github.event.pull_request.head.ref, 'release/v')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Extract version from branch name
+        id: version
+        run: |
+          BRANCH="${{ github.event.pull_request.head.ref }}"
+          VERSION="${BRANCH#release/}"
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "Releasing ${VERSION}"
+
+  release:
+    needs: prepare
+    uses: gbrennon/release-automation/.github/workflows/release.yml@main
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      # Optional: path to a hook script in this repo that runs before tagging.
+      # The hook receives the version string as $1.
+      # Uncomment and set if this project needs pre-release steps (e.g. bumping go.mod).
+      # pre-release-hook: scripts/hooks/pre-release.sh
+    secrets:
+      token: ${{ secrets.GITHUB_TOKEN }}
